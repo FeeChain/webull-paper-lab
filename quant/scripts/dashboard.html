@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模拟盘仪表盘</title>
+<style>
+  :root {
+    --surface: #ffffff; --surface-2: #f6f6f6; --line: #e3e3e3; --grid: #ececec;
+    --text: #191919; --text-2: #666666;
+    --gain: #257de0; --loss: #ec4647;          /* 涨 / 跌：参考调色板的发散色对 */
+    --c1: #257de0; --c2: #f47230; --c3: #00b894; --c4: #f2a600; --c5: #ee7fac;   /* 类别色，固定顺序 */
+    --bench: #8a8a8a; --other: #b0b0b0; --cash: #dcdcdc;
+    --good: #0aac23; --warn: #b77900;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #191919; --surface-2: #222222; --line: #333333; --grid: #2a2a2a;
+      --text: #efefef; --text-2: #9c9c9c;
+      --gain: #338ced; --loss: #eb6263;
+      --c1: #338ced; --c2: #e76624; --c3: #00a888; --c4: #d28e05; --c5: #e24d8b;
+      --bench: #9c9c9c; --other: #6a6a6a; --cash: #3e3e3e;
+      --good: #0aac23; --warn: #fbb315;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, "PingFang HK", "PingFang SC", sans-serif; background: var(--surface-2); color: var(--text); }
+  header { background: var(--surface); border-bottom: 1px solid var(--line); padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; }
+  .sub { color: var(--text-2); font-size: 12px; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill { border: 1px solid var(--line); border-radius: 12px; padding: 1px 10px; font-size: 12px; white-space: nowrap; }
+  .pill .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+  .ok .dot { background: var(--good); } .off .dot { background: var(--text-2); } .alert .dot { background: var(--warn); }
+  .wrap { padding: 16px 20px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .tile .k { color: var(--text-2); font-size: 12px; }
+  .tile .v { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .tile .n { font-size: 13px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .card h3.sec { font-size: 13px; margin: 14px 0 6px; color: var(--text-2); font-weight: 500; }
+  .hint { color: var(--text-2); font-size: 12px; margin-bottom: 8px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: 12px; font-weight: 400; }
+  .seg button { border: 0; background: none; color: var(--text-2); padding: 2px 10px; cursor: pointer; font: inherit; }
+  .seg button.on { background: var(--surface-2); color: var(--text); font-weight: 600; }
+  .btn { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 6px; padding: 2px 12px; cursor: pointer; font: inherit; font-size: 13px; }
+  svg { display: block; width: 100%; overflow: visible; }
+  svg text { font-family: inherit; }
+  .chartbox { position: relative; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; display: none; box-shadow: 0 2px 6px rgba(0,0,0,.12); z-index: 5; white-space: nowrap; }
+  /* 动态排行 */
+  .racectl { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; flex-wrap: wrap; }
+  .racectl input[type=range] { flex: 1; min-width: 160px; }
+  .racedate { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 120px; }
+  #race { position: relative; }
+  .rrow { position: absolute; left: 0; right: 0; height: 22px; display: grid; grid-template-columns: 128px 1fr; align-items: center; cursor: pointer; transition: transform var(--dur, 300ms) linear; background: var(--surface); }   /* 不透明：换位时上面的行盖住下面的，文字不叠在一起 */
+  .rrow:hover, .rrow.sel { background: var(--surface-2); }
+  .rrow.sel .rl { font-weight: 600; }
+  .rl { text-align: right; padding-right: 8px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rt { position: relative; height: 22px; margin-right: 64px; }
+  .rz { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text-2); opacity: .45; }
+  .rb { position: absolute; top: 5px; height: 12px; border-radius: 4px; transition: left var(--dur, 300ms) linear, width var(--dur, 300ms) linear; }
+  .rv { position: absolute; top: 2px; right: -60px; width: 56px; text-align: right; font-size: 11px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }   /* 数值固定在最右一列，不和名字打架 */
+  /* 环形图 */
+  .donut { display: grid; grid-template-columns: 190px 1fr; gap: 12px; align-items: center; }
+  .donut table td:first-child { width: 14px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+  .multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 16px; }
+  .panel h3 { font-size: 13px; margin: 0 0 2px; }
+  .legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--text-2); }
+  .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
+  .legend i.dash { border-top-style: dashed; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+  th { text-align: right; font-weight: 500; color: var(--text-2); font-size: 12px; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th.l, td.l { text-align: left; }
+  details summary { cursor: pointer; color: var(--text-2); font-size: 12px; margin-top: 8px; }
+  .empty { color: var(--text-2); padding: 8px 0; font-size: 13px; }
+  .banner { background: var(--surface); border: 1px solid var(--warn); border-radius: 8px; padding: 8px 12px; margin-bottom: 16px; display: none; font-size: 13px; }
+  pre { white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, monospace; background: var(--surface-2); padding: 8px; border-radius: 6px; max-height: 300px; overflow: auto; margin: 0; }
+  .tag { font-size: 11px; color: var(--text-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-weight: 400; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="title">模拟盘仪表盘</h1><div class="sub" id="subtitle">虚拟账户 · 与真实账户无关 · 只读</div></div>
+  <span class="seg" id="books"></span>
+  <div class="pills" id="pills"></div>
+  <div class="sub" id="clock"></div>
+</header>
+<div class="wrap">
+  <div class="banner" id="banner"></div>
+  <div class="tiles" id="tiles"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>排行榜 <span class="seg" id="metric"><button data-m="total" class="on">总收益</button><button data-m="day">今日</button></span></h2>
+      <div class="racectl" id="racectl">
+        <button class="btn" id="play">▶ 播放</button>
+        <span class="racedate" id="racedate"></span>
+        <input type="range" id="slider" min="0" max="0" value="0" aria-label="日期">
+        <span class="seg" id="speed"><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></span>
+      </div>
+      <div class="hint" id="racehint">向右为赚、向左为亏；点一行看右边的详情。起始资金各 100,000 美元。</div>
+      <div class="chartbox"><div id="race"></div><div class="tip" id="raceTip"></div></div>
+      <details><summary>表格</summary><div id="boardTable"></div></details>
+    </div>
+    <div class="card" id="detail"><h2>详情</h2><div class="empty">点左边的一行。</div></div>
+  </div>
+
+  <div class="card">
+    <h2>策略 vs 同组基准</h2>
+    <div class="hint">每张小图是同一批股票的几种做法，看彩色线有没有跑在灰色虚线（等权持有）上面。纵轴是累计收益。</div>
+    <div id="multiples"></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2 id="fillsTitle">今日成交</h2><div id="fills"></div></div>
+    <div class="card"><h2>系统状态</h2><div id="sys"></div><h2 style="margin-top:14px">今日新闻解释</h2><div id="news"></div></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money = v => v == null ? "—" : Number(v).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const pct = (v, d = 2) => v == null || isNaN(v) ? "—" : (v > 0 ? "+" : "") + (v * 100).toFixed(d) + "%";
+const SIDE = {BUY: "买入", SELL: "卖出"};
+const START = 100000;
+const PANELS = [
+  ["AI 股", "bench_ai_ew", "trend_ai", "momentum_ai"],
+  ["医疗", "bench_health", "trend_health", "mom_health"],
+  ["金融", "bench_fin", "trend_fin", "mom_fin"],
+  ["能源", "bench_energy", "trend_energy", "mom_energy"],
+  ["消费", "bench_consumer", "trend_consumer", "mom_consumer"],
+  ["工业", "bench_indust", "trend_indust", "mom_indust"],
+  ["大盘与 ETF", "benchmark", "sector_rot", "bench_smh"],
+  ["日内（参照 SPY）", "benchmark", "meanrev", "orb"],
+];
+const CAND_PANELS = [
+  ["AI 股", "bench_ai_ew", "volmgd_ai", "invvol_ai"],
+  ["医疗", "bench_health", "volmgd_health", "invvol_health"],
+  ["金融", "bench_fin", "volmgd_fin", "invvol_fin"],
+  ["能源", "bench_energy", "volmgd_energy", "invvol_energy"],
+  ["消费", "bench_consumer", "volmgd_consumer", "invvol_consumer"],
+  ["工业", "bench_indust", "volmgd_indust", "invvol_indust"],
+  ["低波动选股（70 只股票）", "bench_all_ew", "lowvol_all"],
+  ["RSI(2) 回调（ETF）", "bench_etf_ew", "rsi2_etf"],
+];
+const SWING_PANELS = [
+  ["AI 股", "bench_ai_ew", "swing_full_ai", "swing_core_ai", "swing_guard_ai"],
+  ["医疗", "bench_health", "swing_full_health", "swing_core_health", "swing_guard_health"],
+  ["金融", "bench_fin", "swing_full_fin", "swing_core_fin", "swing_guard_fin"],
+  ["能源", "bench_energy", "swing_full_energy", "swing_core_energy", "swing_guard_energy"],
+  ["消费", "bench_consumer", "swing_full_consumer", "swing_core_consumer", "swing_guard_consumer"],
+  ["工业", "bench_indust", "swing_full_indust", "swing_core_indust", "swing_guard_indust"],
+];
+const BOOK = new URLSearchParams(location.search).get("book") || "main";
+let state = null, selected = null, metric = "total";
+const race = {frames: [], vals: {}, idx: 0, playing: false, timer: null, speed: 1, lo: 0, hi: 0, keys: ""};
+
+const dayPct = a => a.day_pnl == null ? null : a.day_pnl / (a.equity - a.day_pnl);
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function pill(label, cls, text) { return `<span class="pill ${cls}"><span class="dot"></span>${esc(label)}：${esc(text)}</span>`; }
+function daily(curve) { const m = new Map(); for (const [t, v] of curve || []) m.set(t.slice(0, 10), v); return [...m.entries()].sort(); }
+
+function render() {
+  const s = state.system, q = state.quotes, A = state.agents, R = state.replay;
+  $("books").innerHTML = state.books.map(b => `<button class="${b.book === state.book ? "on" : ""}" data-b="${esc(b.book)}">${b.book === "main" ? "模拟盘" : b.replay ? "历史回放" : esc(b.book)}</button>`).join("");
+  $("title").textContent = R ? "历史回放" : "模拟盘仪表盘";
+  $("subtitle").textContent = R ? "回测数据 · 不是模拟盘，也不是真实账户 · 只读" : "虚拟账户 · 与真实账户无关 · 每 30 秒自动刷新 · 只读";
+  $("pills").innerHTML = R ? pill("数据", "alert", "历史回测（不是模拟盘）") :
+    pill("守护进程", s.daemon ? "ok" : "off", s.daemon ? "运行中" : "未运行") +
+    pill("模拟盘", s.node ? "ok" : "off", s.node ? "交易时段运行中" : "未在交易时段") +
+    pill("新闻解释员", s.news_proc ? "ok" : "off", s.news_proc ? "运行中" : "未运行") +
+    pill("真实下单界面", s.live_ui ? "alert" : "off", s.live_ui ? "打开中（模拟盘暂停）" : "关闭") +
+    (s.errors_today ? pill("今日错误", "alert", s.errors_today + " 条") : "");
+  $("clock").innerHTML = `美东 ${esc(s.now_et)} · 香港 ${esc(s.now_hk)}` + (R ? "" : `<br>行情 ${esc(q.as_of || "—")}（${esc(q.note)}）`);
+  const started = A.some(a => a.started);
+  $("banner").style.display = R || !started ? "block" : "none";
+  $("banner").textContent = R ? `历史回放：${R.start} → ${R.as_of} 的日线回测（${R.note}）。共 ${A.length} 个 agent，含 ${A.filter(a => a.group === "候选做法").length} 个候选做法、${A.filter(a => a.group === "高抛低吸").length} 个高抛低吸；分钟线只有 180 天，日内 agent 不在回放里。按「播放」看排名怎么变化。`
+    : "模拟盘还没跑过第一场：每个工作日美东 09:15（香港冬令时 22:15）自动启动，预热约 5 分钟。现在显示的是起始状态。";
+
+  const byRet = [...A].sort((a, b) => b.total_return - a.total_return);
+  const tile = (k, v, n) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
+  const nFills = R ? A.reduce((n, a) => n + a.n_fills, 0) : A.reduce((n, a) => n + a.fills_today.length, 0);
+  $("tiles").innerHTML =
+    tile("领先", pct(byRet[0].total_return), esc(byRet[0].label)) +
+    tile("垫底", pct(byRet[byRet.length - 1].total_return), esc(byRet[byRet.length - 1].label)) +
+    (R ? tile("回放区间", `${Math.round((new Date(R.as_of) - new Date(R.start)) / 3.15576e10)} 年`, `${esc(R.start)} → ${esc(R.as_of)}`)
+       : q.spy_day == null ? (q.valued_by === "engine" ? tile("估值方式", "引擎估值", "模拟盘每分钟按最新价算") : tile("估值方式", "成交价", "不查行情，不打扰模拟盘"))
+       : tile("SPY 今日", pct(q.spy_day), q.valued_by === "engine" ? "大盘参照 · 引擎估值" : "大盘参照")) +
+    tile(R ? "累计成交" : "今日成交", nFills.toLocaleString() + " 笔", `${A.filter(a => a.positions.length).length} 个 agent 有持仓`);
+
+  buildRace();
+  $("boardTable").innerHTML = `<table><thead><tr><th class="l">agent</th><th class="l">组</th><th>净值</th><th>总收益</th><th>${R ? "最后一天" : "今日"}</th><th>现金</th><th>持仓</th></tr></thead><tbody>` +
+    byRet.map(a => `<tr><td class="l">${esc(a.label)}</td><td class="l">${esc(a.group)}</td><td>${money(a.equity)}</td><td>${pct(a.total_return)}</td><td>${pct(dayPct(a))}</td><td>${(a.cash_pct * 100).toFixed(0)}%</td><td>${a.positions.length}</td></tr>`).join("") + `</tbody></table>`;
+
+  drawMultiples();
+
+  $("fillsTitle").textContent = R ? `最后一天（${R.as_of}）成交` : "今日成交";
+  const all = A.flatMap(a => a.fills_today.map(f => ({...f, label: a.label}))).sort((x, y) => (y.time_et > x.time_et ? 1 : -1)).slice(0, 40);
+  $("fills").innerHTML = all.length ? `<table><thead><tr><th class="l">时间</th><th class="l">agent</th><th class="l">股票</th><th class="l">方向</th><th>数量</th><th>价格</th></tr></thead><tbody>` +
+    all.map(f => `<tr><td class="l">${esc(f.time_et.slice(11, 16))}</td><td class="l">${esc(f.label)}</td><td class="l">${esc(f.symbol)}</td><td class="l">${SIDE[f.side] || esc(f.side)}</td><td>${f.qty}</td><td>${money(f.price)}</td></tr>`).join("") + `</tbody></table>`
+    : `<div class="empty">${R ? "那天没有成交。" : "今天还没有成交。日线 agent 在开盘后约 9:35 执行前一天收盘后的决定；日内 agent 9:35 之后随时可能成交。"}</div>`;
+  $("sys").innerHTML = R ? `<div class="empty">回放没有系统日志。切回「模拟盘」看实时状态。</div>` :
+    `<pre>${esc(s.daemon_log.join("\n"))}</pre>` + (s.last_errors.length ? `<pre style="margin-top:6px">${esc(s.last_errors.join("\n"))}</pre>` : "");
+  $("news").innerHTML = s.news.length && !R ? s.news.slice().reverse().map(n => `<div class="sub" style="margin:4px 0">${esc(n.name)}</div><pre>${esc(n.text.replace(/\(?https?:\/\/\S{40,}\)?/g, "（来源链接）"))}</pre>`).join("")
+    : `<div class="empty">${R ? "回放没有新闻解释。" : "今天还没有。开盘 15 分钟后每 5 分钟检查一次，出现大幅异动才写；收盘后写当天复盘。"}</div>`;
+  renderDetail();
+}
+
+// ---------- 排行榜：动态条形图（拖动或播放看历史，停在最右就是现在） ----------
+function buildRace() {
+  const A = state.agents;
+  const dset = new Set(); A.forEach(a => daily(a.curve).forEach(([d]) => dset.add(d)));
+  const dates = [...dset].sort(), step = Math.max(1, Math.ceil(dates.length / 300));
+  const frames = dates.filter((d, i) => i % step === 0 || i === dates.length - 1);
+  const vals = {};
+  for (const a of A) {
+    const m = daily(a.curve); let j = 0, cur = null;
+    vals[a.agent] = frames.map(f => { while (j < m.length && m[j][0] <= f) { cur = m[j][1]; j++; } return cur == null ? null : cur / START - 1; });
+    if (frames.length) vals[a.agent][frames.length - 1] = a.total_return;   // 最后一帧 = 现在
+  }
+  const atEnd = race.idx >= race.frames.length - 1;
+  race.frames = frames; race.vals = vals;
+  if (!race.playing && atEnd) race.idx = Math.max(0, frames.length - 1);
+  race.idx = Math.min(race.idx, Math.max(0, frames.length - 1));
+  const all = Object.values(vals).flat().filter(v => v != null).concat(A.map(dayPct).filter(v => v != null), 0);
+  race.lo = Math.min(...all); race.hi = Math.max(...all, race.lo + 0.01);
+  const canPlay = frames.length >= 3 && metric === "total";
+  $("racectl").style.display = canPlay ? "flex" : "none";
+  $("slider").max = Math.max(0, frames.length - 1); $("slider").value = race.idx;
+  const keys = A.map(a => a.agent).join(",");
+  if (keys !== race.keys) {
+    race.keys = keys;
+    $("race").style.height = A.length * 22 + "px";
+    $("race").innerHTML = A.map(a => `<div class="rrow" data-agent="${esc(a.agent)}"><div class="rl">${esc(a.label)}</div><div class="rt"><div class="rz"></div><div class="rb"></div><div class="rv"></div></div></div>`).join("");
+    $("race").querySelectorAll(".rrow").forEach(el => {
+      el.onclick = () => { selected = el.dataset.agent; renderDetail(); paintRace(0); };
+      el.onmousemove = e => {
+        const a = state.agents.find(x => x.agent === el.dataset.agent), b = $("race").getBoundingClientRect(), v = curVal(a);
+        const tip = $("raceTip"); tip.style.display = "block";
+        tip.style.left = Math.min(e.clientX - b.left + 12, b.width - 210) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px";
+        tip.innerHTML = `<b>${esc(a.label)}</b> <span class="tag">${esc(a.group)}</span><br>${metric === "day" ? "今日" : esc(race.frames[race.idx] || "")} ${v == null ? "—" : pct(v)}` + (race.idx === race.frames.length - 1 ? `<br>净值 ${money(a.equity)} · 现金 ${(a.cash_pct * 100).toFixed(0)}% · 持仓 ${a.positions.length} 只` : "");
+      };
+      el.onmouseleave = () => $("raceTip").style.display = "none";
+    });
+  }
+  paintRace(0);
+}
+function curVal(a) { return metric === "day" ? dayPct(a) : (race.vals[a.agent] || [])[race.idx] ?? null; }
+function paintRace(dur) {
+  const A = state.agents, lo = race.lo, hi = race.hi, X = v => (v - lo) / (hi - lo) * 100, z = X(0);
+  const rows = A.map(a => ({a, v: curVal(a)})).sort((x, y) => (y.v ?? -1e9) - (x.v ?? -1e9));
+  $("race").style.setProperty("--dur", dur + "ms");
+  rows.forEach((r, i) => {
+    const el = $("race").querySelector(`.rrow[data-agent="${CSS.escape(r.a.agent)}"]`); if (!el) return;
+    el.style.transform = `translateY(${i * 22}px)`;
+    el.classList.toggle("sel", r.a.agent === selected);
+    const x = r.v == null ? z : X(r.v), neg = (r.v || 0) < 0, left = Math.min(x, z), w = Math.abs(x - z);
+    el.querySelector(".rz").style.left = z + "%";
+    const b = el.querySelector(".rb"); b.style.left = left + "%"; b.style.width = `max(${w}%, ${r.v ? 2 : 0}px)`; b.style.background = css(neg ? "--loss" : "--gain");
+    const t = el.querySelector(".rv"); t.textContent = r.v == null ? "未开始" : pct(r.v, 1);
+  });
+  const d = race.frames[race.idx];
+  $("racedate").textContent = metric === "day" ? "今日" : (d || "");
+  $("slider").value = race.idx;
+  $("racehint").textContent = metric === "day" ? "今日盈亏（按最新价）。" :
+    race.frames.length >= 3 ? (race.idx === race.frames.length - 1 ? "停在最右边就是现在的排名；按播放从头看。向右为赚、向左为亏，点一行看详情。" : "播放中：每根条是这一天为止的累计收益。")
+    : "向右为赚、向左为亏；点一行看右边的详情。起始资金各 100,000 美元。跑满几个交易日后可以播放排名变化。";
+}
+function stopRace() { race.playing = false; clearInterval(race.timer); $("play").textContent = "▶ 播放"; }
+$("play").onclick = () => {
+  if (race.playing) return stopRace();
+  if (race.idx >= race.frames.length - 1) { race.idx = 0; paintRace(0); }
+  race.playing = true; $("play").textContent = "⏸ 暂停";
+  const ms = 160 / race.speed;
+  race.timer = setInterval(() => {
+    if (race.idx >= race.frames.length - 1) return stopRace();
+    race.idx++; paintRace(ms);
+  }, ms);
+};
+$("slider").oninput = e => { stopRace(); race.idx = +e.target.value; paintRace(0); };
+$("speed").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  race.speed = +b.dataset.s; [...$("speed").children].forEach(x => x.classList.toggle("on", x === b));
+  if (race.playing) { stopRace(); $("play").click(); }
+};
+$("metric").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  metric = b.dataset.m; [...$("metric").children].forEach(x => x.classList.toggle("on", x === b)); stopRace(); buildRace();
+};
+$("books").onclick = e => { const b = e.target.closest("button"); if (b && b.dataset.b !== state.book) location.search = b.dataset.b === "main" ? "" : "?book=" + encodeURIComponent(b.dataset.b); };
+
+// ---------- 小图：策略 vs 基准 ----------
+function drawMultiples() {
+  const by = Object.fromEntries(state.agents.map(a => [a.agent, a]));
+  const ok = list => list.filter(p => p.slice(1).every(n => by[n]));
+  const groups = [["现有策略", ok(PANELS)], [state.replay ? "候选做法（只回测）" : "候选做法（模拟盘，2026-12-14 起）", ok(CAND_PANELS)], ["高抛低吸（你的想法，只回测）", ok(SWING_PANELS)]].filter(g => g[1].length);
+  const cols = ["--bench", "--c1", "--c2", "--c3"];
+  let k = 0, html = "";
+  const jobs = [];
+  for (const [title, panels] of groups) {
+    if (groups.length > 1) html += `<h3 class="sec">${esc(title)}</h3>`;
+    html += `<div class="multiples">` + panels.map(p => {
+      const id = k++; jobs.push([id, p]);
+      return `<div class="panel"><h3>${esc(p[0])}</h3><div class="legend">` +
+        p.slice(1).map((n, i) => `<span><i class="${i ? "" : "dash"}" style="border-color:var(${cols[i]})"></i>${esc(by[n].label)}</span>`).join("") +
+        `</div><div class="chartbox"><svg id="mp${id}"></svg><div class="tip" id="mt${id}"></div></div></div>`;
+    }).join("") + `</div>`;
+  }
+  $("multiples").innerHTML = html;
+  for (const [id, p] of jobs) {
+    drawPanel($("mp" + id), $("mt" + id), p.slice(1).map((n, i) => ({name: by[n].label, color: css(cols[i]), dash: i === 0, pts: daily(by[n].curve).map(([d, v]) => [d, v / START - 1])})));
+  }
+}
+function drawPanel(svg, tip, series) {
+  const W = svg.clientWidth || 280, H = 150, L = 46, R = 8, T = 8, B = 20;
+  const dates = [...new Set(series.flatMap(s => s.pts.map(p => p[0])))].sort(), di = new Map(dates.map((d, i) => [d, i]));
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = H + "px";
+  if (dates.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="${css("--text-2")}">跑满两个交易日后显示曲线</text>`; return; }
+  const vals = series.flatMap(s => s.pts.map(p => p[1])).concat(0);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.12 || 0.005; lo -= pad; hi += pad;
+  if (hi - lo < 0.02) { const m = (hi + lo) / 2; lo = m - 0.01; hi = m + 0.01; }   // 纵轴至少 ±1%：几块钱的手续费不要画成大跌
+  const xi = d => L + (W - L - R) * di.get(d) / (dates.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  let g = [lo + (hi - lo) * 0.15, (lo + hi) / 2, hi - (hi - lo) * 0.15].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--grid")}"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="${css("--text-2")}">${pct(v, hi - lo < 0.1 ? 1 : 0)}</text>`).join("");
+  g += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="${css("--text-2")}" opacity=".5"/>`;
+  const fmtD = d => dates.length > 300 ? d.slice(0, 7) : d.slice(5);
+  g += `<text x="${L}" y="${H - 5}" font-size="10" fill="${css("--text-2")}">${fmtD(dates[0])}</text><text x="${W - R}" y="${H - 5}" text-anchor="end" font-size="10" fill="${css("--text-2")}">${fmtD(dates[dates.length - 1])}</text>`;
+  for (const s of series) {
+    if (!s.pts.length) continue;
+    g += `<path d="${s.pts.map((p, i) => `${i ? "L" : "M"}${xi(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("")}" fill="none" stroke="${s.color}" stroke-width="${s.dash ? 1.5 : 2}" ${s.dash ? 'stroke-dasharray="4 3"' : ""} stroke-linejoin="round"/>`;
+  }
+  g += `<line class="xh" y1="${T}" y2="${H - B}" stroke="${css("--text-2")}" opacity="0"/><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent" class="hit"/>`;
+  svg.innerHTML = g;
+  const maps = series.map(s => new Map(s.pts));
+  const hit = svg.querySelector(".hit"), xh = svg.querySelector(".xh");
+  hit.onmousemove = e => {
+    const b = svg.getBoundingClientRect(), px = (e.clientX - b.left) * W / b.width;
+    const d = dates[Math.max(0, Math.min(dates.length - 1, Math.round((px - L) / (W - L - R) * (dates.length - 1))))];
+    xh.setAttribute("x1", xi(d)); xh.setAttribute("x2", xi(d)); xh.setAttribute("opacity", ".5");
+    tip.style.display = "block"; tip.style.left = Math.min(xi(d) * b.width / W + 10, b.width - 190) + "px"; tip.style.top = "4px";
+    tip.innerHTML = `${esc(d)}<br>` + series.map((s, i) => `<span style="color:${s.color}">${s.dash ? "┅" : "━"}</span> ${esc(s.name)} ${maps[i].has(d) ? pct(maps[i].get(d)) : "—"}`).join("<br>");
+  };
+  hit.onmouseleave = () => { tip.style.display = "none"; xh.setAttribute("opacity", "0"); };
+}
+
+// ---------- 详情：净值曲线 + 持仓环形图 ----------
+function renderDetail() {
+  const a = state.agents.find(x => x.agent === selected);
+  if (!a) return;
+  const d = a.last_decision;
+  let html = `<h2>${esc(a.label)} <span class="tag">${esc(a.group)} · ${a.bar_spec === "1-DAY" ? "日线" : "5 分钟"} · ${esc(a.strategy)}</span></h2>
+    <div class="hint">净值 ${money(a.equity)} · 总收益 ${pct(a.total_return)} · ${state.replay ? "最后一天" : "今日"} ${pct(dayPct(a))} · 累计费用 ${money(a.fees)} · 累计成交 ${a.n_fills} 笔</div>
+    <div class="chartbox"><svg id="eq"></svg><div class="tip" id="eqTip"></div></div>
+    <div style="font-size:13px;margin:12px 0 4px">资金分布${state.replay ? `（${esc(state.replay.as_of)} 收盘）` : ""}</div>
+    <div class="donut"><div class="chartbox"><svg id="pie"></svg><div class="tip" id="pieTip"></div></div><div id="pieLegend"></div></div>`;
+  if (a.positions.length) html += `<details><summary>全部持仓（${a.positions.length} 只）</summary><table><thead><tr><th class="l">股票</th><th>股数</th><th>成本价</th><th>现价</th><th>市值</th><th>占比</th><th>浮动盈亏</th></tr></thead><tbody>` +
+    [...a.positions].sort((p, q) => q.weight - p.weight).map(p => `<tr><td class="l">${esc(p.symbol)}</td><td>${p.qty}</td><td>${money(p.avg_px)}</td><td>${money(p.price)}${p.quoted ? "" : ` <span class="tag">${esc(p.px_source || "")}</span>`}</td><td>${money(p.value)}</td><td>${(p.weight * 100).toFixed(1)}%</td><td>${money(p.pnl)}</td></tr>`).join("") + `</tbody></table></details>`;
+  if (d) html += `<div class="hint" style="margin-top:6px">最近一次决定（${esc((d.time_et || "").slice(0, 16).replace("T", " "))}）：${Object.keys(d.weights || {}).length ? Object.entries(d.weights).map(([k, v]) => `${esc(k)} ${(v * 100).toFixed(1)}%`).join("、") : "全部空仓"}</div>`;
+  $("detail").innerHTML = html;
+  drawEquity(a.curve);
+  drawDonut(a);
+}
+function drawEquity(curve) {
+  const svg = $("eq"), tip = $("eqTip"), W = svg.clientWidth || 500, H = 170, L = 58, R = 10, T = 8, B = 20;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.style.height = H + "px";
+  if (!curve || curve.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="${css("--text-2")}">跑过一个交易日后显示净值曲线</text>`; return; }
+  const ys = curve.map(c => c[1]); let lo = Math.min(...ys, START), hi = Math.max(...ys, START); const pad = (hi - lo) * 0.1 || 500; lo -= pad; hi += pad;
+  if (hi - lo < 2000) { const m = (hi + lo) / 2; lo = m - 1000; hi = m + 1000; }   // 至少 ±1%
+  const x = i => L + (W - L - R) * i / (curve.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  let g = [lo + (hi - lo) * 0.15, (lo + hi) / 2, hi - (hi - lo) * 0.15].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${css("--grid")}"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="${css("--text-2")}">${Math.round(v).toLocaleString()}</text>`).join("");
+  g += `<line x1="${L}" x2="${W - R}" y1="${y(START)}" y2="${y(START)}" stroke="${css("--text-2")}" stroke-dasharray="3 3" opacity=".6"/>`;
+  g += `<text x="${L}" y="${H - 5}" font-size="10" fill="${css("--text-2")}">${esc(curve[0][0].slice(0, 10))}</text><text x="${W - R}" y="${H - 5}" text-anchor="end" font-size="10" fill="${css("--text-2")}">${esc(curve[curve.length - 1][0].slice(0, 16).replace("T", " "))}</text>`;
+  g += `<path d="${curve.map((c, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(c[1]).toFixed(1)}`).join("")}" fill="none" stroke="${css("--c1")}" stroke-width="2" stroke-linejoin="round"/>`;
+  g += `<line class="xh" y1="${T}" y2="${H - B}" stroke="${css("--text-2")}" opacity="0"/><circle class="dp" r="4" fill="${css("--c1")}" stroke="${css("--surface")}" stroke-width="2" opacity="0"/><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent" class="hit"/>`;
+  svg.innerHTML = g;
+  const hit = svg.querySelector(".hit"), xh = svg.querySelector(".xh"), dp = svg.querySelector(".dp");
+  hit.onmousemove = e => {
+    const b = svg.getBoundingClientRect(), px = (e.clientX - b.left) * W / b.width;
+    const i = Math.max(0, Math.min(curve.length - 1, Math.round((px - L) / (W - L - R) * (curve.length - 1))));
+    xh.setAttribute("x1", x(i)); xh.setAttribute("x2", x(i)); xh.setAttribute("opacity", ".5");
+    dp.setAttribute("cx", x(i)); dp.setAttribute("cy", y(curve[i][1])); dp.setAttribute("opacity", "1");
+    tip.style.display = "block"; tip.style.left = Math.min(x(i) * b.width / W + 10, b.width - 160) + "px"; tip.style.top = "4px";
+    tip.innerHTML = `${esc(curve[i][0].slice(0, 16).replace("T", " "))}<br><b>${money(curve[i][1])}</b>（${pct(curve[i][1] / START - 1)}）`;
+  };
+  hit.onmouseleave = () => { tip.style.display = "none"; xh.setAttribute("opacity", "0"); dp.setAttribute("opacity", "0"); };
+}
+function drawDonut(a) {
+  const svg = $("pie"), tip = $("pieTip"), S = 180, cx = 90, cy = 90, r1 = 84, r0 = 54;
+  const pos = [...a.positions].sort((p, q) => q.weight - p.weight);
+  const named = (pos.length > 5 ? pos.slice(0, 4) : pos).map(p => p.symbol).sort();   // 最多 5 块有名字；颜色按股票代码排，不按名次
+  const slots = ["--c1", "--c2", "--c3", "--c4", "--c5"];
+  const rest = pos.filter(p => !named.includes(p.symbol));
+  const slices = named.map((s, i) => { const p = pos.find(x => x.symbol === s); return {k: s, w: p.weight, color: css(slots[i]), p}; });
+  if (rest.length) slices.push({k: `其他 ${rest.length} 只`, w: rest.reduce((t, p) => t + p.weight, 0), color: css("--other"), rest});
+  slices.push({k: "现金", w: Math.max(0, a.cash_pct), color: css("--cash"), cash: true});
+  const tot = slices.reduce((t, s) => t + s.w, 0) || 1;
+  let ang = -Math.PI / 2, g = "";
+  const pt = (r, t) => `${(cx + r * Math.cos(t)).toFixed(2)},${(cy + r * Math.sin(t)).toFixed(2)}`;
+  slices.forEach((s, i) => {
+    const da = s.w / tot * Math.PI * 2; if (da <= 0) return;
+    const a1 = ang + Math.min(da, Math.PI * 2 - 1e-4), big = da > Math.PI ? 1 : 0;
+    g += `<path data-i="${i}" d="M${pt(r1, ang)} A${r1},${r1} 0 ${big} 1 ${pt(r1, a1)} L${pt(r0, a1)} A${r0},${r0} 0 ${big} 0 ${pt(r0, ang)} Z" fill="${s.color}" stroke="${css("--surface")}" stroke-width="2"/>`;
+    ang += da;
+  });
+  g += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="20" font-weight="600" fill="${css("--text")}">${pos.length}</text><text x="${cx}" y="${cy + 15}" text-anchor="middle" font-size="11" fill="${css("--text-2")}">${pos.length ? "只持仓" : "空仓"}</text>`;
+  svg.setAttribute("viewBox", `0 0 ${S} ${S}`); svg.style.height = S + "px"; svg.style.width = S + "px"; svg.innerHTML = g;
+  const ret = p => p.avg_px ? p.pnl / (p.qty * p.avg_px) : null;
+  const info = s => s.cash ? `现金 ${money(a.cash)}` : s.rest ? s.rest.map(p => `${esc(p.symbol)} ${(p.weight * 100).toFixed(1)}%`).join("、") : `${s.p.qty} 股 · 市值 ${money(s.p.value)} · 浮动 ${pct(ret(s.p), 1)}`;
+  $("pieLegend").innerHTML = `<table><thead><tr><th></th><th class="l"></th><th>占比</th><th>浮动盈亏</th></tr></thead><tbody>` + slices.map(s => `<tr><td><span class="sw" style="background:${s.color}"></span></td><td class="l">${esc(s.k)}</td><td>${(s.w * 100).toFixed(1)}%</td><td>${s.p ? pct(ret(s.p), 1) : ""}</td></tr>`).join("") + `</tbody></table>`;
+  svg.querySelectorAll("path").forEach(el => {
+    el.onmousemove = e => {
+      const s = slices[+el.dataset.i], b = svg.getBoundingClientRect();
+      el.setAttribute("opacity", ".8");
+      tip.style.display = "block"; tip.style.left = (e.clientX - b.left + 12) + "px"; tip.style.top = (e.clientY - b.top + 12) + "px";
+      tip.style.whiteSpace = s.rest ? "normal" : "nowrap"; tip.style.width = s.rest ? "220px" : "";
+      tip.innerHTML = `<b>${esc(s.k)}</b> ${(s.w * 100).toFixed(1)}%<br>${info(s)}`;
+    };
+    el.onmouseleave = () => { el.setAttribute("opacity", "1"); tip.style.display = "none"; };
+  });
+}
+
+let resizeT = null;
+window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => state && (drawMultiples(), renderDetail()), 200); });
+
+async function load() {
+  try {
+    const r = await fetch("/api/state?book=" + encodeURIComponent(BOOK), {cache: "no-store"});
+    if (!r.ok) throw new Error(r.status + " " + await r.text());
+    state = await r.json();
+    if (!selected) selected = [...state.agents].sort((a, b) => b.total_return - a.total_return)[0]?.agent;
+    render();
+    return state;
+  } catch (e) { $("clock").textContent = "连不上仪表盘服务：" + e; }
+}
+load().then(s => { if (s && !s.replay) setInterval(load, 30000); });   // 回放是固定数据，不用刷新
+</script>
+</body>
+</html>

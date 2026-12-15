@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+
+# Keys and tokens: never commit
+.env*
+api key.md
+quant/.secrets/
+conf/token.txt
+
+# Market data, paper ledgers, news results, logs (generated locally)
+quant/data/
+quant/paper/
+quant/news/
+quant/reports/
+run/
+*.log
+
+# Research outputs and downloaded raw data
+research/*.json
+research/fund_holdings/
+research/sec_fundamentals/

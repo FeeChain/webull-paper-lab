@@ -1,0 +1,187 @@
+# 策略 agent 配置：每个 [agents.<名字>] 是一个独立的 10 万美元虚拟账户。回测与模拟盘共用这一份。
+#
+# 名字：小写字母、数字、下划线；它的大写形式就是模拟盘里的虚拟交易所名（如 MOMENTUM_AI）。
+#      模拟盘按名字保存账本，改名 = 新开一个账户。
+# 字段：
+#   label     排行榜上显示的中文名
+#   strategy  策略类：BuyAndHold / MomentumRotation / TrendFollow / RsiMeanReversion / OpeningRangeBreakout
+#   symbols   股票列表；"@组名" 引用 wbquant/universe.py 里的股票组（AI_UNIVERSE、AI_SEMIS、SECTOR_ETFS、INTRADAY 等）
+#   bar_spec  "1-DAY"（日线）或 "5-MINUTE"（由 1 分钟线合成）
+#   warmup    模拟盘启动时预热的 K 线根数（按 bar_spec 计）
+#   alloc     可用资金比例（默认 0.95，其余留作现金缓冲）
+#   enabled   false = 暂停（回测和模拟盘都不跑；账本保留）
+#   [agents.<名字>.params]  策略参数，含义见 wbquant/strategies/agents.py
+#
+# 同一策略可以配多个风险档位，例如在趋势跟随下面加一个"保守版"：
+#   [agents.trend_ai_safe]
+#   label = "AI趋势·保守"
+#   strategy = "TrendFollow"
+#   symbols = ["@AI_UNIVERSE"]
+#   warmup = 210
+#   alloc = 0.5
+#   params = { sma = 200, band = 0.02 }
+
+# ---------- 基准 ----------
+[agents.benchmark]
+label = "基准·持有SPY"
+strategy = "BuyAndHold"
+symbols = ["SPY"]
+warmup = 1
+
+[agents.bench_smh]
+label = "基准·持有SMH"
+strategy = "BuyAndHold"
+symbols = ["SMH"]
+warmup = 1
+
+[agents.bench_ai_ew]
+label = "基准·AI股等权"
+strategy = "BuyAndHold"
+symbols = ["@AI_UNIVERSE"]
+warmup = 1
+params = { every = 21 }
+
+# ---------- 日线 ----------
+[agents.momentum_ai]
+label = "AI动量轮动"
+strategy = "MomentumRotation"
+symbols = ["@AI_UNIVERSE", "SPY"]  # SPY 只用来判断大盘，不参与排名
+warmup = 210
+params = { lookback = 126, skip = 21, top_k = 3, every = 5, buffer = 2, regime = "SPY", regime_sma = 200 }
+
+[agents.trend_ai]
+label = "AI趋势跟随"
+strategy = "TrendFollow"
+symbols = ["@AI_UNIVERSE"]
+warmup = 110
+params = { sma = 100, band = 0.01 }
+
+[agents.sector_rot]
+label = "行业ETF轮动"
+strategy = "MomentumRotation"
+symbols = ["@SECTOR_ETFS"]
+warmup = 150
+params = { lookback = 126, skip = 0, top_k = 3, every = 21 }
+
+# ---------- 其他行业（2026-12-11 加入）：同样三种做法、同样参数，检验策略离开 AI 股是否还有效 ----------
+[agents.bench_health]
+label = "基准·医疗等权"
+strategy = "BuyAndHold"
+symbols = ["@HEALTH"]
+warmup = 1
+params = { every = 21 }
+
+[agents.trend_health]
+label = "医疗趋势跟随"
+strategy = "TrendFollow"
+symbols = ["@HEALTH"]
+warmup = 110
+params = { sma = 100, band = 0.01 }
+
+[agents.mom_health]
+label = "医疗动量轮动"
+strategy = "MomentumRotation"
+symbols = ["@HEALTH", "SPY"]
+warmup = 210
+params = { lookback = 126, skip = 21, top_k = 3, every = 5, buffer = 2, regime = "SPY", regime_sma = 200 }
+
+[agents.bench_fin]
+label = "基准·金融等权"
+strategy = "BuyAndHold"
+symbols = ["@FINANCIALS"]
+warmup = 1
+params = { every = 21 }
+
+[agents.trend_fin]
+label = "金融趋势跟随"
+strategy = "TrendFollow"
+symbols = ["@FINANCIALS"]
+warmup = 110
+params = { sma = 100, band = 0.01 }
+
+[agents.mom_fin]
+label = "金融动量轮动"
+strategy = "MomentumRotation"
+symbols = ["@FINANCIALS", "SPY"]
+warmup = 210
+params = { lookback = 126, skip = 21, top_k = 3, every = 5, buffer = 2, regime = "SPY", regime_sma = 200 }
+
+[agents.bench_energy]
+label = "基准·能源等权"
+strategy = "BuyAndHold"
+symbols = ["@ENERGY"]
+warmup = 1
+params = { every = 21 }
+
+[agents.trend_energy]
+label = "能源趋势跟随"
+strategy = "TrendFollow"
+symbols = ["@ENERGY"]
+warmup = 110
+params = { sma = 100, band = 0.01 }
+
+[agents.mom_energy]
+label = "能源动量轮动"
+strategy = "MomentumRotation"
+symbols = ["@ENERGY", "SPY"]
+warmup = 210
+params = { lookback = 126, skip = 21, top_k = 3, every = 5, buffer = 2, regime = "SPY", regime_sma = 200 }
+
+[agents.bench_consumer]
+label = "基准·消费等权"
+strategy = "BuyAndHold"
+symbols = ["@CONSUMER"]
+warmup = 1
+params = { every = 21 }
+
+[agents.trend_consumer]
+label = "消费趋势跟随"
+strategy = "TrendFollow"
+symbols = ["@CONSUMER"]
+warmup = 110
+params = { sma = 100, band = 0.01 }
+
+[agents.mom_consumer]
+label = "消费动量轮动"
+strategy = "MomentumRotation"
+symbols = ["@CONSUMER", "SPY"]
+warmup = 210
+params = { lookback = 126, skip = 21, top_k = 3, every = 5, buffer = 2, regime = "SPY", regime_sma = 200 }
+
+[agents.bench_indust]
+label = "基准·工业等权"
+strategy = "BuyAndHold"
+symbols = ["@INDUSTRIALS"]
+warmup = 1
+params = { every = 21 }
+
+[agents.trend_indust]
+label = "工业趋势跟随"
+strategy = "TrendFollow"
+symbols = ["@INDUSTRIALS"]
+warmup = 110
+params = { sma = 100, band = 0.01 }
+
+[agents.mom_indust]
+label = "工业动量轮动"
+strategy = "MomentumRotation"
+symbols = ["@INDUSTRIALS", "SPY"]
+warmup = 210
+params = { lookback = 126, skip = 21, top_k = 3, every = 5, buffer = 2, regime = "SPY", regime_sma = 200 }
+
+# ---------- 日内（5 分钟） ----------
+[agents.meanrev]
+label = "日内均值回归"
+strategy = "RsiMeanReversion"
+symbols = ["@INTRADAY"]
+bar_spec = "5-MINUTE"
+warmup = 60
+params = { rsi = 14, entry = 25, exit = 55, atr_stop = 1.5, max_bars = 12, first_entry = "10:00" }
+
+[agents.orb]
+label = "开盘区间突破"
+strategy = "OpeningRangeBreakout"
+symbols = ["@INTRADAY"]
+bar_spec = "5-MINUTE"
+warmup = 1170  # 约 15 个交易日 × 78 根，用来算放量过滤的历史均值
+params = { relvol_days = 14, relvol_min = 1.0, min_stop = 0.004, risk = 0.01, max_weight = 0.25, flat_at = "15:55" }

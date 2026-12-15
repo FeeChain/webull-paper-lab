@@ -1,0 +1,119 @@
+# 候选策略（2026-12-11 调研第 1–4 名，docs/STRATEGY_SURVEY_2026-12-11.md）。2026-12-12 起也在模拟盘里跑
+# （用户决定；run_agents_paper.py 启动时用 agents.add_candidates() 登记，第一次启动按上一个收盘决定）。
+# 回测：.venv/bin/python scripts/backtest_agents.py --config agents_candidates.toml --since 2022-12-27
+# 格式与 agents.toml 相同；策略类在 wbquant/strategies/candidates.py。参数用调研报告的默认值，未经本地调参。
+
+# ---------- 1. 条件式波动率管理（各组等权底仓） / 2. 逆波动率加权：与各组等权基准（agents.toml 里的 bench_*）比较 ----------
+[agents.volmgd_ai]
+label = "AI股·波动率管理"
+strategy = "VolManaged"
+symbols = ["@AI_UNIVERSE"]
+warmup = 300
+params = { every = 21, check = 5, window = 20, lookback = 252, pct = 0.8, floor = 0.3, min_change = 0.10 }
+
+[agents.invvol_ai]
+label = "AI股·逆波动加权"
+strategy = "InverseVol"
+symbols = ["@AI_UNIVERSE"]
+warmup = 70
+params = { every = 21, window = 60 }
+
+[agents.volmgd_health]
+label = "医疗·波动率管理"
+strategy = "VolManaged"
+symbols = ["@HEALTH"]
+warmup = 300
+params = { every = 21, check = 5, window = 20, lookback = 252, pct = 0.8, floor = 0.3, min_change = 0.10 }
+
+[agents.invvol_health]
+label = "医疗·逆波动加权"
+strategy = "InverseVol"
+symbols = ["@HEALTH"]
+warmup = 70
+params = { every = 21, window = 60 }
+
+[agents.volmgd_fin]
+label = "金融·波动率管理"
+strategy = "VolManaged"
+symbols = ["@FINANCIALS"]
+warmup = 300
+params = { every = 21, check = 5, window = 20, lookback = 252, pct = 0.8, floor = 0.3, min_change = 0.10 }
+
+[agents.invvol_fin]
+label = "金融·逆波动加权"
+strategy = "InverseVol"
+symbols = ["@FINANCIALS"]
+warmup = 70
+params = { every = 21, window = 60 }
+
+[agents.volmgd_energy]
+label = "能源·波动率管理"
+strategy = "VolManaged"
+symbols = ["@ENERGY"]
+warmup = 300
+params = { every = 21, check = 5, window = 20, lookback = 252, pct = 0.8, floor = 0.3, min_change = 0.10 }
+
+[agents.invvol_energy]
+label = "能源·逆波动加权"
+strategy = "InverseVol"
+symbols = ["@ENERGY"]
+warmup = 70
+params = { every = 21, window = 60 }
+
+[agents.volmgd_consumer]
+label = "消费·波动率管理"
+strategy = "VolManaged"
+symbols = ["@CONSUMER"]
+warmup = 300
+params = { every = 21, check = 5, window = 20, lookback = 252, pct = 0.8, floor = 0.3, min_change = 0.10 }
+
+[agents.invvol_consumer]
+label = "消费·逆波动加权"
+strategy = "InverseVol"
+symbols = ["@CONSUMER"]
+warmup = 70
+params = { every = 21, window = 60 }
+
+[agents.volmgd_indust]
+label = "工业·波动率管理"
+strategy = "VolManaged"
+symbols = ["@INDUSTRIALS"]
+warmup = 300
+params = { every = 21, check = 5, window = 20, lookback = 252, pct = 0.8, floor = 0.3, min_change = 0.10 }
+
+[agents.invvol_indust]
+label = "工业·逆波动加权"
+strategy = "InverseVol"
+symbols = ["@INDUSTRIALS"]
+warmup = 70
+params = { every = 21, window = 60 }
+
+# ---------- 3. 低波动选股：全部股票里拿波动最低的三分之一，对照全部股票等权 ----------
+[agents.bench_all_ew]
+label = "基准·全部股票等权"
+strategy = "BuyAndHold"
+symbols = ["@STOCKS"]
+warmup = 1
+params = { every = 21 }
+
+[agents.lowvol_all]
+label = "低波动选股"
+strategy = "LowVolSelect"
+symbols = ["@STOCKS"]
+warmup = 260
+params = { every = 21, window = 252, min_obs = 60, frac = 0.3333 }
+
+# ---------- 4. RSI(2) 回调买入：14 只指数与行业 ETF，对照同一批 ETF 等权 ----------
+[agents.bench_etf_ew]
+label = "基准·ETF等权"
+strategy = "BuyAndHold"
+symbols = ["@ETFS"]
+warmup = 1
+params = { every = 21 }
+
+[agents.rsi2_etf]
+label = "ETF·RSI2回调"
+strategy = "Rsi2Pullback"
+symbols = ["@ETFS"]
+warmup = 210
+params = { sma_long = 200, sma_exit = 5, rsi_n = 2, entry = 10, max_pos = 5 }

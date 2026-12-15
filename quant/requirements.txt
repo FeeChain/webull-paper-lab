@@ -1,0 +1,6 @@
+# Quant paper-trading environment (Python 3.14, separate from the research assistant's .venv)
+nautilus_trader==2.0.0rc10
+webull-openapi-python-sdk==3.1.2
+pandas>=2.3.3,<4
+pyarrow
+pytest

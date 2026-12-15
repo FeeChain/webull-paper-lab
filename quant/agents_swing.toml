@@ -1,0 +1,130 @@
+# 高抛低吸（用户 2026-12-11 的想法）：只用于回测，模拟盘不读这个文件。策略类 SwingBand 在 wbquant/strategies/candidates.py。
+# 价格区间每天按最近 20 天收盘价自动调整（布林带：均价 ± 2 倍标准差）。和各组"等权持有"基准（agents.toml 里的 bench_*）比较。
+# 三个版本：full = 整个仓位做波段；core = 一半底仓不动、一半做波段；guard = 一半底仓 + 卖出后 20 天没跌回就买回。
+# 回测：.venv/bin/python scripts/backtest_agents.py --config agents_swing.toml --agents <名字…> bench_ai_ew …
+
+[agents.swing_full_ai]
+label = "AI股·高抛低吸(全仓)"
+strategy = "SwingBand"
+symbols = ["@AI_UNIVERSE"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.0, max_out = 0 }
+
+[agents.swing_core_ai]
+label = "AI股·高抛低吸(半底仓)"
+strategy = "SwingBand"
+symbols = ["@AI_UNIVERSE"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 0 }
+
+[agents.swing_guard_ai]
+label = "AI股·高抛低吸(半底仓+追回)"
+strategy = "SwingBand"
+symbols = ["@AI_UNIVERSE"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 20 }
+
+[agents.swing_full_health]
+label = "医疗·高抛低吸(全仓)"
+strategy = "SwingBand"
+symbols = ["@HEALTH"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.0, max_out = 0 }
+
+[agents.swing_core_health]
+label = "医疗·高抛低吸(半底仓)"
+strategy = "SwingBand"
+symbols = ["@HEALTH"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 0 }
+
+[agents.swing_guard_health]
+label = "医疗·高抛低吸(半底仓+追回)"
+strategy = "SwingBand"
+symbols = ["@HEALTH"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 20 }
+
+[agents.swing_full_fin]
+label = "金融·高抛低吸(全仓)"
+strategy = "SwingBand"
+symbols = ["@FINANCIALS"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.0, max_out = 0 }
+
+[agents.swing_core_fin]
+label = "金融·高抛低吸(半底仓)"
+strategy = "SwingBand"
+symbols = ["@FINANCIALS"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 0 }
+
+[agents.swing_guard_fin]
+label = "金融·高抛低吸(半底仓+追回)"
+strategy = "SwingBand"
+symbols = ["@FINANCIALS"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 20 }
+
+[agents.swing_full_energy]
+label = "能源·高抛低吸(全仓)"
+strategy = "SwingBand"
+symbols = ["@ENERGY"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.0, max_out = 0 }
+
+[agents.swing_core_energy]
+label = "能源·高抛低吸(半底仓)"
+strategy = "SwingBand"
+symbols = ["@ENERGY"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 0 }
+
+[agents.swing_guard_energy]
+label = "能源·高抛低吸(半底仓+追回)"
+strategy = "SwingBand"
+symbols = ["@ENERGY"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 20 }
+
+[agents.swing_full_consumer]
+label = "消费·高抛低吸(全仓)"
+strategy = "SwingBand"
+symbols = ["@CONSUMER"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.0, max_out = 0 }
+
+[agents.swing_core_consumer]
+label = "消费·高抛低吸(半底仓)"
+strategy = "SwingBand"
+symbols = ["@CONSUMER"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 0 }
+
+[agents.swing_guard_consumer]
+label = "消费·高抛低吸(半底仓+追回)"
+strategy = "SwingBand"
+symbols = ["@CONSUMER"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 20 }
+
+[agents.swing_full_indust]
+label = "工业·高抛低吸(全仓)"
+strategy = "SwingBand"
+symbols = ["@INDUSTRIALS"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.0, max_out = 0 }
+
+[agents.swing_core_indust]
+label = "工业·高抛低吸(半底仓)"
+strategy = "SwingBand"
+symbols = ["@INDUSTRIALS"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 0 }
+
+[agents.swing_guard_indust]
+label = "工业·高抛低吸(半底仓+追回)"
+strategy = "SwingBand"
+symbols = ["@INDUSTRIALS"]
+warmup = 30
+params = { window = 20, k = 2.0, core = 0.5, max_out = 20 }
